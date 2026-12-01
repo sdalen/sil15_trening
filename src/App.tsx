@@ -18,6 +18,9 @@ import FurnesView from './components/FurnesView'
 import StatsView from './components/StatsView'
 import InfoView from './components/InfoView'
 
+/** Lagoppsett med minst ett draktnummer – ellers er det bare malen */
+const hasNumbers = (r: Map<string, RosterEntry>) => [...r.values()].some(e => e.player?.nr)
+
 // Lagoppsettet ligger kryptert per person – låses opp med navnene i CSV-ene som lastes opp
 const SEALED = sealedRoster as SealedEntry[]
 
@@ -132,11 +135,17 @@ export default function App() {
   }, [title])
   const fileRoster = useMemo(() => {
     try {
-      return rosterFile ? parseRosterCsv(rosterFile.text) : null
+      const r = rosterFile ? parseRosterCsv(rosterFile.text) : null
+      // Mal uten draktnummer (lagoppsett_mal fra export_all) skal ikke erstatte saltet
+      return r && hasNumbers(r) ? r : null
     } catch {
       return null
     }
   }, [rosterFile])
+  // Fjern en lagret mal uten draktnummer, så saltet brukes igjen
+  useEffect(() => {
+    if (rosterFile && !fileRoster) setRosterFile(null)
+  }, [rosterFile, fileRoster])
   // Lagoppsettet legges oppå Lag/Rolle fra Rubic (Rubic vinner for lag og rolle):
   // - eget lagoppsett (CSV) hvis det er lastet opp – da trengs ikke saltet
   // - ellers det krypterte, når haken «Bruk salt» er på (vent til riktig salt har låst det opp)
@@ -233,7 +242,10 @@ export default function App() {
     for (const { name, text } of [...read.filter(f => isRoster(f.text)), ...read.filter(f => !isRoster(f.text))]) {
       try {
         if (isRoster(text)) {
-          parseRosterCsv(text)
+          if (!hasNumbers(parseRosterCsv(text))) {
+            alert(`${name} har ingen draktnummer (Nr) – det er malen fra export_all. Fyll inn Nr først, eller bruk saltet.`)
+            continue
+          }
           setRosterFile({ text, name })
           continue
         }
