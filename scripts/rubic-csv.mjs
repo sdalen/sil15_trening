@@ -385,6 +385,7 @@ if (withTeams) {
 const rosterFile = join(HERE, '..', 'private', 'roster.json')
 const fold = s => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const TEAM_ID = { hvit: 'hvit', rød: 'rod', bla: 'bla', gul: 'gul' }
+const TEAM_SHORT = { hvit: 'Hvit', rod: 'Rød', bla: 'Blå', gul: 'Gul' }
 const roster = withTeams && existsSync(rosterFile) ? new Map(JSON.parse(readFileSync(rosterFile, 'utf8')).map(e => [fold(e.full), e])) : null
 if (roster) {
   let n = 0
@@ -413,9 +414,9 @@ const out = outFile()
 writeFileSync(out, [header, ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n')
 console.error(`Skrev ${rows.length} personer × ${keep.length} aktiviteter til ${out}`)
 
-// Mal for lagoppsett (Navn,Lag,Nr,Rolle) med lag og rolle fra Rubic – fyll inn Nr og last opp i appen.
-// Trengs ikke når draktnumrene allerede står i oppmøtefila (private/roster.json finnes).
-if (withTeams && !roster) {
+// Lagoppsett (Navn,Lag,Nr,Rolle) med lag og rolle fra Rubic. Med private/roster.json er Nr fylt inn
+// (lagoppsett_kl….csv, kan deles med trenerne); ellers er det en mal der Nr må fylles inn (lagoppsett_mal_kl….csv).
+if (withTeams) {
   const simpleRole = r => (/hovedtrener/i.test(r) ? 'Hovedtrener' : /trener/i.test(r) ? 'Trener' : /lagleder/i.test(r) ? 'Lagleder' : /materialforvalter/i.test(r) ? 'Materialforvalter' : '')
   const order = { Spiller: 0, Hovedtrener: 1, Trener: 2, Lagleder: 3, Materialforvalter: 4 }
   // Spillere uten lag i Rubic (ikke invitert til noen lagkamp ennå) tas med når de er invitert til minst
@@ -423,13 +424,15 @@ if (withTeams && !roster) {
   const mainIdx = keep.map((a, i) => (groups.some(g => g.id === a.organizationID && g.type === 'oppmøte') ? i : -1)).filter(i => i >= 0)
   const regular = p => mainIdx.length > 0 && mainIdx.filter(i => p.codes[i]).length >= mainIdx.length / 4
   const lines = [...people.values()]
-    .map(p => ({ name: p.name, team: p.team, role: simpleRole(p.role) || (p.team || regular(p) ? 'Spiller' : '') }))
+    // Uten lag i Rubic: bruk laget fra private/roster.json
+    .map(p => ({ name: p.name, team: p.team || TEAM_SHORT[roster?.get(fold(p.name))?.player?.team] || '', role: simpleRole(p.role) || (p.team || regular(p) ? 'Spiller' : '') }))
     .filter(p => p.role)
     .sort((x, y) => Number(!x.team && x.role === 'Spiller') - Number(!y.team && y.role === 'Spiller') || order[x.role] - order[y.role] || x.team.localeCompare(y.team, 'nb') || x.name.localeCompare(y.name, 'nb'))
   const noTeam = lines.filter(p => !p.team && p.role === 'Spiller')
-  const mal = join(dirname(out), `lagoppsett_mal_kl${stamp}.csv`)
-  writeFileSync(mal, [['Navn', 'Lag', 'Nr', 'Rolle'], ...lines.map(p => [p.name, p.team, '', p.role])].map(r => r.map(cell).join(',')).join('\n') + '\n')
-  console.error(`Skrev mal for lagoppsett (${lines.length} personer, fyll inn Nr) til ${mal}`)
+  const nrOf = new Map([...people.values()].map(p => [p.name, p.nr ?? '']))
+  const mal = join(dirname(out), `lagoppsett_${roster ? '' : 'mal_'}kl${stamp}.csv`)
+  writeFileSync(mal, [['Navn', 'Lag', 'Nr', 'Rolle'], ...lines.map(p => [p.name, p.team, p.role === 'Spiller' ? nrOf.get(p.name) : '', p.role])].map(r => r.map(cell).join(',')).join('\n') + '\n')
+  console.error(roster ? `Skrev lagoppsett med draktnummer (${lines.length} personer) til ${mal}` : `Skrev mal for lagoppsett (${lines.length} personer, fyll inn Nr) til ${mal}`)
   if (noTeam.length) console.error(`  ${noTeam.length} spillere uten lag i Rubic står nederst – fyll inn Lag (eller slett raden): ${noTeam.map(p => p.name.split(' ')[0]).join(', ')}`)
 }
 
