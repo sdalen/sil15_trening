@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { personIceMinutes, teamRank, type Person, type Stats } from '../lib/model'
+import { personIceMinutes, personStats, teamRank, type Person, type Stats } from '../lib/model'
 import { hoursText, shortDate } from '../lib/ui'
 import type { Ctx } from '../ctx'
 import { Card, Empty, Legend, NrBadge, PersonBadge, PctStats, StatsBar, StatusDot, Pii } from './common'
 
-type SortKey = 'name' | 'team' | 'nr' | 'ja' | 'nei' | 'godkjent' | 'ikkeSvart' | 'pct' | 'maxStreak' | 'ice'
+type SortKey = 'name' | 'team' | 'nr' | 'ja' | 'nei' | 'godkjent' | 'ikkeSvart' | 'pct' | 'pctTrening' | 'pctKamp' | 'maxStreak' | 'ice'
 
 export default function PlayersView({ ctx }: { ctx: Ctx }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'team', dir: 1 })
@@ -14,6 +14,11 @@ export default function PlayersView({ ctx }: { ctx: Ctx }) {
   const pastExtra = ctx.periodExtra.filter(a => a.at < ctx.now)
   const ice = new Map(ctx.visible.map(p => [p.id, { main: personIceMinutes(p, ctx.pastActs.filter(a => a.kind !== 'ekstra')), extra: personIceMinutes(p, pastExtra) }]))
   const showIce = [...ice.values()].some(x => x.main + x.extra > 0)
+  // Oppmøte for treninger og kamper hver for seg – bare når begge typene er med i utvalget
+  const trActs = ctx.pastActs.filter(a => a.kind === 'trening')
+  const kampActs = ctx.pastActs.filter(a => a.kind === 'kamp')
+  const split = trActs.length > 0 && kampActs.length > 0
+  const byKind = new Map(ctx.visible.map(p => [p.id, split ? { trening: personStats(p, trActs, ctx.noAnswerIsAbsent), kamp: personStats(p, kampActs, ctx.noAnswerIsAbsent) } : null]))
 
   const val = (p: Person, s: Stats): number | string => {
     switch (sort.key) {
@@ -21,6 +26,8 @@ export default function PlayersView({ ctx }: { ctx: Ctx }) {
       case 'team': return teamRank(p) * 1000 + (p.nr ? Number(p.nr) : 999)
       case 'nr': return p.nr ? Number(p.nr) : 999
       case 'pct': return s.pct ?? -1
+      case 'pctTrening': return byKind.get(p.id)?.trening.pct ?? -1
+      case 'pctKamp': return byKind.get(p.id)?.kamp.pct ?? -1
       case 'ice': return (ice.get(p.id)?.main ?? 0) + (ice.get(p.id)?.extra ?? 0)
       default: return s[sort.key]
     }
@@ -65,6 +72,8 @@ export default function PlayersView({ ctx }: { ctx: Ctx }) {
                 <th className="hidden px-2 py-2 font-semibold xl:table-cell">Siste {last.length}</th>
                 <Th k="maxStreak" className="hidden text-right lg:table-cell">Flest på rad</Th>
                 {showIce && <Th k="ice" className="hidden text-right md:table-cell">På is</Th>}
+                {split && <Th k="pctTrening" className="hidden text-right sm:table-cell">Trening</Th>}
+                {split && <Th k="pctKamp" className="hidden text-right sm:table-cell">Kamp</Th>}
                 <Th k="pct" className="pr-3 text-right sm:pr-4">Oppmøte</Th>
               </tr>
             </thead>
@@ -110,6 +119,15 @@ export default function PlayersView({ ctx }: { ctx: Ctx }) {
                       )}
                     </td>
                   )}
+                  {split && (['trening', 'kamp'] as const).map(k => {
+                    const ks = byKind.get(p.id)![k]
+                    return (
+                      <td key={k} className="hidden px-2 py-2 text-right sm:table-cell" title={`${k === 'trening' ? 'Treninger' : 'Kamper'}: ${ks.ja} ja av ${ks.invited}`}>
+                        {ks.invited ? <PctStats s={ks} stack /> : <span className="text-slate-300">–</span>}
+                        {ks.invited > 0 && <div className="text-[11px] text-slate-500 tabular-nums">{ks.ja}/{ks.invited}</div>}
+                      </td>
+                    )
+                  })}
                   <td className="py-2 pr-3 pl-1 text-right sm:pr-4 sm:pl-2"><PctStats s={s} stack /></td>
                 </tr>
               ))}
