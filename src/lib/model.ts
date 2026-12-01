@@ -517,9 +517,12 @@ export const HOCKEY_SEASON_START = '2026-10-01'
 /** Hockey med en annen årgang («Er med U13 til Halden», «spiller med 2014») – alltid godkjent fravær */
 export const OTHER_AGE_GROUP = /\bu\s?1\d\b|årgang|\b20(0\d|1[0-46-9])\b|spiller opp|eldre lag/i
 
-/** Godkjent grunn for avslag på en hockeyaktivitet: syk, begravelse, Obos-turnering og annen årgang alltid, jobb for støtteapparat, fotball/futsal bare før hockeysesongen */
+/** Fotball/futsal-kamp, -turnering eller -cup («Fotballkamp», «Futsalkamper», «Fotball cup») – godkjent hele året */
+export const FOOTBALL_MATCH = /(fotb|foppal|futsal).*(kamp|turnering|cup)|(kamp|turnering|cup).*(fotb|foppal|futsal)/i
+
+/** Godkjent grunn for avslag på en hockeyaktivitet: syk, begravelse, Obos-turnering, annen årgang og fotball/futsal-kamp/turnering alltid, jobb for støtteapparat, annen fotball/futsal bare før hockeysesongen */
 export function approvedReason(reason: string, date: string, staff = false) {
-  if (/syk|begravelse|obos/i.test(reason) || OTHER_AGE_GROUP.test(reason)) return true
+  if (/syk|begravelse|obos/i.test(reason) || OTHER_AGE_GROUP.test(reason) || FOOTBALL_MATCH.test(reason)) return true
   if (staff && /jobb/i.test(reason)) return true
   return /fotb|foppal|futsal/i.test(reason) && date < HOCKEY_SEASON_START
 }

@@ -51,7 +51,10 @@ export default function InfoView() {
           <li><b>Hockey med en annen årgang</b> (f.eks. «Er med U13 til Halden») – alltid, for alle.</li>
           <li><b>Jobb</b> – bare for støtteapparatet (trenere, lagledere osv.), ikke for spillere.</li>
           <li>
-            <b>Fotball / futsal</b> – bare så lenge fotballen er i sesong (siste seriekamp var 29. september, så det
+            <b>Fotball- eller futsalkamp / -turnering / -cup</b> – alltid, hele året.
+          </li>
+          <li>
+            <b>Annen fotball / futsal</b> (trening o.l.) – bare så lenge fotballen er i sesong (siste seriekamp var 29. september, så det
             gjelder til og med {dato(lastFootballDay)}).
           </li>
         </ul>
