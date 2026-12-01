@@ -10,7 +10,8 @@
     "encrypt-roster": "node scripts/encrypt-roster.ts",
     "export": "node scripts/rubic-csv.mjs --ekstra '66490=Early Bird' --dir ~/Downloads",
     "export_all": "node scripts/rubic-csv.mjs --grupper scripts/grupper.csv --velg --navn oppmote_alle --dir ~/Downloads",
-    "grupper": "node scripts/rubic-csv.mjs --grupper-liste"
+    "grupper": "node scripts/rubic-csv.mjs --grupper-liste",
+    "decrypt-roster": "node scripts/decrypt-roster.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

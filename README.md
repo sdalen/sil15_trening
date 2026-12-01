@@ -103,12 +103,14 @@ Appen bygger lagoppsettet rett fra disse kolonnene, så **saltet trengs ikke**. 
 | | Uten salt | Med salt |
 | --- | --- | --- |
 | Navn, lag og rolle | ✓ fra Rubic (CSV-en) | ✓ fra Rubic, lagt oppå det krypterte |
-| Draktnummer | – | ✓ |
-| Kallenavn | – (fornavn, med initialer ved like navn) | ✓ |
+| Draktnummer | ✓ når `private/roster.json` finnes ved eksport | ✓ |
+| Kallenavn | ✓ når `private/roster.json` finnes ved eksport, ellers fornavn | ✓ |
 | Manuelle rettelser (oppmøte som ikke er registrert) | – | ✓ |
 | Spillere som har sluttet, skjules | – | ✓ |
 
-**Draktnummer, kallenavn og rettelser finnes ikke i Rubic.** Deltakerlistene har bare navn, og ingen endepunkter med draktnummer er funnet. De ligger derfor bare i det krypterte lagoppsettet (`src/data/roster.enc.json`) og krever salt. Hvis lag og rolle står i både Rubic og det krypterte lagoppsettet, vinner Rubic.
+**Draktnummer, kallenavn og rettelser finnes ikke i Rubic.** Deltakerlistene har bare navn, og ingen endepunkter med draktnummer er funnet. De ligger i lagoppsettet i klartekst (`private/roster.json`, utenfor git) og kryptert i `src/data/roster.enc.json`.
+
+**Draktnummer uten salt:** finnes `private/roster.json`, fyller `export_all` inn kolonnene **Nr** og **Kallenavn** i CSV-en, og appen viser dem uten salt. Da lages ingen `lagoppsett_mal`. På en ny maskin gjenoppretter du fila én gang med `npm run decrypt-roster`: den spør etter saltet og låser opp personene i den nyeste `oppmote_alle_*.csv` i `~/Downloads` (eller fila du oppgir: `npm run decrypt-roster -- fil.csv`). Rettelser og skjuling av spillere som har sluttet krever fortsatt salt i appen. Hvis lag og rolle står i både Rubic og det krypterte lagoppsettet, vinner Rubic.
 
 `npm run grupper` lister alle gruppene du har aktiviteter i, med id, navn, undergrupper og antall aktiviteter. Uten tastatur (for eksempel når input sendes inn via en pipe) bruker `export_all` forhåndsvalgene i gruppefila.
 

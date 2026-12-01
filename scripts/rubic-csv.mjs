@@ -381,22 +381,41 @@ if (withTeams) {
   console.error(`Spillere per lag fra Rubic:`, t, `· stab med rolle: ${[...people.values()].filter(p => p.role).length}`)
   if (!LAG.size) console.error('  (Ingen grupper med type «lag» valgt – kolonnen «Lag» blir tom.)')
 }
+// Draktnummer og kallenavn fra lagoppsettet i klartekst (private/roster.json, ligger ikke i git) – da trengs ikke saltet
+const rosterFile = join(HERE, '..', 'private', 'roster.json')
+const fold = s => s.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+const TEAM_ID = { hvit: 'hvit', rød: 'rod', bla: 'bla', gul: 'gul' }
+const roster = withTeams && existsSync(rosterFile) ? new Map(JSON.parse(readFileSync(rosterFile, 'utf8')).map(e => [fold(e.full), e])) : null
+if (roster) {
+  let n = 0
+  for (const p of people.values()) {
+    const e = roster.get(fold(p.name))
+    p.nr = ''
+    p.nick = ''
+    if (!e?.player || p.role) continue
+    p.nick = e.player.short ?? ''
+    // Draktnummeret gjelder bare på laget det står for i lagoppsettet (eller når lagoppsettet ikke oppgir lag)
+    if (e.player.nr && (!e.player.team || !p.team || e.player.team === TEAM_ID[fold(p.team)])) { p.nr = String(e.player.nr); n++ }
+  }
+  console.error(`Draktnummer fra ${rosterFile}: ${n} spillere`)
+} else if (withTeams) console.error(`  (Fant ikke ${rosterFile} – ingen draktnummer. Lag den med «npm run decrypt-roster».)`)
 // Navnet på hovedgruppa («Team 2015») legges i første overskrift – appen bruker det som tittel
 const mainOrg = groups?.find(g => g.type === 'oppmøte')?.id ?? orgs[0]
 const groupName = ((await api(`/activityapi/organization/${mainOrg}`, undefined, { soft: true }))?.organizationName ?? '').replace(/[\[\]]/g, '').trim()
-const header = [groupName ? `Navn [gruppe:${groupName}]` : 'Navn', 'Totalt', ...(withTeams ? ['Lag', 'Rolle'] : []), ...keep.map(a => `${local(a.startDate).header} ${category(a)} · ${EXTRA.get(a.organizationID) ?? a.title.replace(/\s+/g, ' ').trim()}${meta(a)}`)]
+const header = [groupName ? `Navn [gruppe:${groupName}]` : 'Navn', 'Totalt', ...(withTeams ? ['Lag', 'Rolle'] : []), ...(roster ? ['Nr', 'Kallenavn'] : []), ...keep.map(a => `${local(a.startDate).header} ${category(a)} · ${EXTRA.get(a.organizationID) ?? a.title.replace(/\s+/g, ' ').trim()}${meta(a)}`)]
 const rows = [...people.values()]
   .sort((x, y) => x.name.localeCompare(y.name, 'nb'))
   .map(p => {
     const n = c => p.codes.filter(x => x === c).length
-    return [p.name, `(${n('3')}/${n('1')}/${n('5')})`, ...(withTeams ? [p.team, p.role] : []), ...p.codes]
+    return [p.name, `(${n('3')}/${n('1')}/${n('5')})`, ...(withTeams ? [p.team, p.role] : []), ...(roster ? [p.nr, p.nick] : []), ...p.codes]
   })
 const out = outFile()
 writeFileSync(out, [header, ...rows].map(r => r.map(cell).join(',')).join('\n') + '\n')
 console.error(`Skrev ${rows.length} personer × ${keep.length} aktiviteter til ${out}`)
 
-// Mal for lagoppsett (Navn,Lag,Nr,Rolle) med lag og rolle fra Rubic – fyll inn Nr og last opp i appen
-if (withTeams) {
+// Mal for lagoppsett (Navn,Lag,Nr,Rolle) med lag og rolle fra Rubic – fyll inn Nr og last opp i appen.
+// Trengs ikke når draktnumrene allerede står i oppmøtefila (private/roster.json finnes).
+if (withTeams && !roster) {
   const simpleRole = r => (/hovedtrener/i.test(r) ? 'Hovedtrener' : /trener/i.test(r) ? 'Trener' : /lagleder/i.test(r) ? 'Lagleder' : /materialforvalter/i.test(r) ? 'Materialforvalter' : '')
   const order = { Spiller: 0, Hovedtrener: 1, Trener: 2, Lagleder: 3, Materialforvalter: 4 }
   // Spillere uten lag i Rubic (ikke invitert til noen lagkamp ennå) tas med når de er invitert til minst

@@ -101,8 +101,9 @@ interface ParsedExport {
   /**
    * notes = kommentar per aktivitet (f.eks. grunn til avslag), fra celler på formen «5 | Hockeykamp».
    * team/role = kolonnene «Lag» og «Rolle» fra scripts/rubic-csv.mjs (tom streng når de mangler).
+   * nr/nick = «Nr» og «Kallenavn», fylt inn av scripts/rubic-csv.mjs fra private/roster.json (tom streng når de mangler).
    */
-  rows: { name: string; total: string; team: string; role: string; codes: Status[]; notes: string[] }[]
+  rows: { name: string; total: string; team: string; role: string; nr: string; nick: string; codes: Status[]; notes: string[] }[]
 }
 
 /** Leser en Rubic-oppmøteeksport: Navn, Totalt, og én kolonne per aktivitet «dd.mm.åååå (tt:mm)». */
@@ -114,6 +115,8 @@ export function parseExport(text: string): ParsedExport {
   const totalCol = header.findIndex(h => /totalt/i.test(h))
   const teamCol = header.findIndex(h => /^\s*lag\s*$/i.test(h))
   const roleCol = header.findIndex(h => /^\s*rolle\s*$/i.test(h))
+  const nrCol = header.findIndex(h => /^\s*nr\s*$/i.test(h))
+  const nickCol = header.findIndex(h => /^\s*kallenavn\s*$/i.test(h))
   const colIdx: number[] = []
   const cols: ParsedExport['cols'] = []
   header.forEach((h, i) => {
@@ -133,6 +136,8 @@ export function parseExport(text: string): ParsedExport {
         total: totalCol >= 0 ? (r[totalCol] ?? '') : '',
         team: teamCol >= 0 ? norm(r[teamCol] ?? '') : '',
         role: roleCol >= 0 ? norm(r[roleCol] ?? '') : '',
+        nr: nrCol >= 0 ? norm(r[nrCol] ?? '') : '',
+        nick: nickCol >= 0 ? norm(r[nickCol] ?? '') : '',
         codes: colIdx.map(c => CODES[(r[c] ?? '').split('|')[0].trim()] ?? null),
         notes: colIdx.map(c => (r[c] ?? '').split('|').slice(1).join('|').trim()),
       }))
@@ -172,15 +177,17 @@ export function mergeExports(oldText: string, newText: string): string {
   const cols = order.map(k => all.get(k)!)
   const colPos = new Map(order.map((k, i) => [k, i]))
 
-  const people = new Map<string, { name: string; total: string; team: string; role: string; codes: Status[]; notes: string[] }>()
+  const people = new Map<string, { name: string; total: string; team: string; role: string; nr: string; nick: string; codes: Status[]; notes: string[] }>()
   for (const [x, xKeys] of [[a, aKeys], [b, bKeys]] as const) {
     for (const r of x.rows) {
       const k = fold(r.name)
-      const p = people.get(k) ?? { name: r.name, total: '', team: '', role: '', codes: new Array<Status>(cols.length).fill(null), notes: new Array<string>(cols.length).fill('') }
+      const p = people.get(k) ?? { name: r.name, total: '', team: '', role: '', nr: '', nick: '', codes: new Array<Status>(cols.length).fill(null), notes: new Array<string>(cols.length).fill('') }
       if (r.total) p.total = r.total
       // Lag og rolle: nyeste fil vinner, men en vanlig Rubic-eksport (uten kolonnene) visker ikke ut det vi har
       if (r.team) p.team = r.team
       if (r.role) p.role = r.role
+      if (r.nr) p.nr = r.nr
+      if (r.nick) p.nick = r.nick
       xKeys.forEach((k, i) => {
         const pos = colPos.get(k)!
         // Vanlig Rubic-eksport har ingen grunner – behold grunnen fra før så lenge statusen er den samme
@@ -193,10 +200,11 @@ export function mergeExports(oldText: string, newText: string): string {
   }
   const cell = (v: string) => (/[",;\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
   const extra = [...people.values()].some(p => p.team || p.role)
+  const numbers = [...people.values()].some(p => p.nr || p.nick)
   // Gruppenavnet (tittelen) følger med: nyeste fil vinner, en vanlig Rubic-eksport uten navn visker det ikke ut
   const group = b.group ?? a.group
-  const header = [group ? `Navn [gruppe:${group}]` : 'Navn', 'Totalt', ...(extra ? ['Lag', 'Rolle'] : []), ...cols.map(c => `${c.date.slice(8, 10)}.${c.date.slice(5, 7)}.${c.date.slice(0, 4)} (${c.time})${c.label ? ` ${c.label}` : ''}`)]
-  const lines = [header, ...[...people.values()].map(p => [p.name, p.total, ...(extra ? [p.team, p.role] : []), ...p.codes.map((s, i) => (s ? UNCODE[s] + (p.notes[i] ? ` | ${p.notes[i]}` : '') : ''))])]
+  const header = [group ? `Navn [gruppe:${group}]` : 'Navn', 'Totalt', ...(extra ? ['Lag', 'Rolle'] : []), ...(numbers ? ['Nr', 'Kallenavn'] : []), ...cols.map(c => `${c.date.slice(8, 10)}.${c.date.slice(5, 7)}.${c.date.slice(0, 4)} (${c.time})${c.label ? ` ${c.label}` : ''}`)]
+  const lines = [header, ...[...people.values()].map(p => [p.name, p.total, ...(extra ? [p.team, p.role] : []), ...(numbers ? [p.nr, p.nick] : []), ...p.codes.map((s, i) => (s ? UNCODE[s] + (p.notes[i] ? ` | ${p.notes[i]}` : '') : ''))])]
   return lines.map(l => l.map(cell).join(',')).join('\n') + '\n'
 }
 
@@ -302,7 +310,7 @@ export function parseRosterCsv(text: string): Map<string, RosterEntry> {
 }
 
 /**
- * Lagoppsett rett fra CSV-en (kolonnene «Lag» og «Rolle» fra scripts/rubic-csv.mjs), uten salt.
+ * Lagoppsett rett fra CSV-en (kolonnene «Lag», «Rolle», «Nr» og «Kallenavn» fra scripts/rubic-csv.mjs), uten salt.
  * Lag = kortnavnet på laget i Rubic («Hvit», «Rød» …), som matches mot lagene i sil15.js.
  * Tomt kart når fila ikke har kolonnene (vanlig Rubic-eksport) – da trengs det krypterte lagoppsettet.
  */
@@ -318,7 +326,7 @@ export function rosterFromCsv(files: CsvFile[]): Map<string, RosterEntry> {
       const e = roster.get(k) ?? { full: r.name }
       // Trenere/lagledere står også som deltakere på lagets kamper – med rolle er de stab (for det laget), ikke spillere
       if (role) e.staff = { role, team: team ?? null }
-      else if (team) e.player = { team, short: r.name.split(' ')[0], nr: null }
+      else if (team) e.player = { team, short: r.nick || r.name.split(' ')[0], nr: r.nr || null }
       roster.set(k, e)
     }
   }
@@ -339,7 +347,7 @@ export function mergeRosters(fromCsv: Map<string, RosterEntry>, sealed: Map<stri
       ...s,
       // Laget kommer fra Rubic, så koblingen er ikke lenger usikker. Draktnummer gjelder bare på samme lag.
       // Draktnummer følger med når lagoppsettet har samme lag – eller ikke oppgir lag
-      player: c.player ? { ...c.player, ...s.player, team: c.player.team, nr: !s.player?.team || s.player.team === c.player.team ? (s.player?.nr ?? null) : null, uncertain: false } : c.staff ? undefined : s.player,
+      player: c.player ? { ...c.player, ...s.player, team: c.player.team, nr: (!s.player?.team || s.player.team === c.player.team ? s.player?.nr : null) ?? c.player.nr, uncertain: false } : c.staff ? undefined : s.player,
       staff: c.staff ?? (c.player ? undefined : s.staff),
     })
   }
